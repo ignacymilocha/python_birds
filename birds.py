@@ -211,3 +211,55 @@ interval_times, interval_totals = interval_data(
     end_date,
     interval=interval,
 )
+
+
+
+# Task 7 - Ariv
+import numpy as np
+import matplotlib.pyplot as plt
+
+bird = df.set_index("UTC")
+movements = bird["counts"].diff()
+movements = movements.where((movements >= 0) & (movements <= 8))
+
+hourly = movements.resample("h").sum(min_count=1)
+hourly = hourly.where(movements.resample("h").count() >= 20)
+
+# Activity heatmap
+local = hourly.tz_convert("Europe/Stockholm")
+
+heatmap = local.groupby([local.index.hour, local.index.date]).mean().unstack()
+
+plt.figure(figsize=(12, 5))
+plt.imshow(heatmap, aspect="auto", origin="lower", cmap="inferno")
+plt.colorbar(label="Movements per hour")
+plt.xlabel("Day")
+plt.ylabel("Hour")
+plt.title("Bird activity throughout the year")
+plt.show()
+
+# Fourier analysis
+spectra = []
+
+for i in range(0, len(hourly) - 167, 168):
+    week = hourly.iloc[i:i+168].interpolate(limit=2)
+
+    if week.isna().any():
+        continue
+
+    values = week.to_numpy() - week.mean()
+    fft = np.fft.rfft(values * np.hanning(168))
+    spectra.append(np.abs(fft)**2)
+
+frequencies = np.fft.rfftfreq(168, d=1/24)
+
+if spectra:
+    plt.plot(frequencies, np.mean(spectra, axis=0))
+    plt.xlim(0, 6)
+    plt.xlabel("Frequency (cycles per day)")
+    plt.ylabel("Spectral power")
+    plt.title("Fourier analysis of bird activity")
+    plt.grid()
+    plt.show()
+else:
+    print("Insufficient valid data")
