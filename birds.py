@@ -1,6 +1,7 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 import pandas as pd
+import matplotlib as plt
 
 # Task 1 - Ariv
 with open("bird_jan25jan16.txt", "r") as f:
@@ -26,41 +27,73 @@ Done:
     converted to dataframe
     sorted by utc time
     sudocode for count error
-To do:
-    
+    Truncated values fixed, marked
+    Fixed resets
+    Count_error finished
+    missing readings
+    overlap removal
+To do:    
+    movement limiter
 '''
-df = pd.DataFrame({"UTC": dates, "local": local_dates, "counts": counts}).sort_values(by="UTC")
-def count_error(n):
+df = pd.DataFrame({"UTC": dates, "local": local_dates, "counts": counts, "truncated": False, "reset": False, "filled": False})
+#Removes overlaps
+def remove_overlaps(df):
     '''
-    Checks if the next count is less than the previous count. 
-    If it is, then checks whether the count goes back to normal or if its reset.
-    n - index of data. 
+    Removes overlapping blocks of data and then sorts and stuff.
     '''
-    
-    ''' SUDOCODE:
-    if count(n) < count(n-1):
-        if count(n+1) >= count(n-1):
-            count(n)=count(n-1)
-        else:
-            add count(n-1) to all future values
-    '''
+    t = df["UTC"]
+    timetravel = (t.shift(1)-t).dt.total_seconds() > 300
+    keep = pd.Series(True, index=df.index)
+    for n in df.index[timetravel]:
+        j = n-1
+        while (j)>=0 and t[j]>= t[n]:
+            keep[j] = False
+            j -= 1
+    df.drop(index=df.index[~keep], inplace=True)
+    df.sort_values(by="UTC", inplace=True)
+    df.reset_index(drop=True, inplace=True)
 
-def missing_readings(n):
+#This one handles truncated values and resets
+def count_error(df, lookahead=2):
     '''
-    Fixes missing measurements.
-    If the gap is small, can just take average step needed to get to next measure value. 
-    If large, assume nothing happens cuz we dont wanna make up data.
-    n - index of data.
     '''
+    for n in range(len(df)):
+        if n != 0 and n != len(df) and df.loc[n, "counts"] < df.loc[n-1, "counts"]:
+            if df.loc[n+1, "counts"] >= df.loc[n-1, "counts"]: 
+                #This is for truncated value thing
+                df.loc[n, "truncated"]=True
+                df.loc[n, "counts"]=df.loc[n+1, "counts"]
+            else:
+                if n<=(len(df)-lookahead) and df.loc[n-1, "counts"]<=max(df.loc[n+1:n+lookahead, "counts"]):
+                    #Flicker - treat as truncated value
+                    df.loc[n,"truncated"]=True
+                    df.loc[n,"counts"]=df.loc[n-1,"counts"]
+                else:
+                    #Reset
+                    df.loc[n,"reset"]=True
+                    last_good = df.loc[n-1, "counts"]
+                    df.loc[n:, "counts"] += last_good - df.loc[n, "counts"]
+    print(df["truncated"].value_counts())
+    print(df["reset"].value_counts())
+
+#This one looks for gaps in the time
+def missing_readings(df):
+    '''
+    '''
+    new_rows = []
     
-    '''SUDOCODE:
-    if 2 minutes < currenttime-previoustime:
-        if currenttime-previoustime < 1 hour:
-            avg = Current_count+previous_count/(time intervals inbetween)
-            Create time intervals inbetween, increasing by avg based on previous measured time.
-        else:
-            create time intervals between, count=last measured count
-    '''
+    for n in range(1,len(df)):
+        gap = (df.loc[n,"UTC"] - df.loc[n-1, "UTC"]).total_seconds()
+        if gap > 180:
+            missing_rows = round(gap/120)
+            for k in range(1,missing_rows):
+                t = df.loc[n-1, "UTC"] + timedelta(minutes=2*k)
+                c = df.loc[n-1, "counts"]
+                new_rows.append({"UTC":t, "counts": c, "filled":True})
+    newdf = pd.DataFrame(new_rows)
+    df = pd.concat([df,newdf], ignore_index=True)
+    df = df.sort_values("UTC").reset_index(drop=True)
+    print(df["filled"].value_counts())
     
 def movement_limit(n):
     '''
@@ -73,8 +106,11 @@ def movement_limit(n):
         currentcount-previouscount=8
     '''
 #Loop for preprocessing stuff
-for n in range(len(df)):
-    count_error(n)
-    missing_readings(n)
-    movement_limit(n)
-    
+
+df.plot(x="UTC", y="counts")
+remove_overlaps(df)
+df.plot(x="UTC", y="counts")
+count_error(df)
+df.plot(x="UTC", y="counts")
+missing_readings(df)
+df.plot(x="UTC", y="counts")
