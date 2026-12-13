@@ -101,15 +101,6 @@ print(df["truncated"].value_counts())
 print(df["reset"].value_counts())
 print(df["filled"].value_counts())
 print(df["capped"].value_counts())
-    '''SUDOCODE:
-    if currentcount-previouscount>8:
-        currentcount-previouscount=8
-    '''
-#Loop for preprocessing stuff
-for n in range(len(df)):
-    count_error(n)
-    missing_readings(n)
-    movement_limit(n)
 
 # task 4 - Ignacy
 def user_prompt(default_start_date="2015-01-25", default_end_date=None, default_num_days=3, default_interval="hour"):
