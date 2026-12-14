@@ -232,6 +232,101 @@ interval_times, interval_totals = interval_data(
 )
 
 
+#TASK6
+#Approximate position of the nesting box: Södra Sandby, latitude 55.72, longitude 13.35
+place = LocationInfo("Södra Sandby", "Sweden", "Europe/Stockholm", 55.72, 13.35)
+#LocationInfo(name, region, time zone, latitude, longitude)
+
+def sunrise_sunset(day):
+    """
+    Sunrise and sunset in local time for one day, computed with astral.
+
+    Parameters
+    ----------
+    day : datetime.date
+        The day.
+
+    Returns
+    -------
+    tuple
+        (sunrise, sunset) as datetime objects.
+    """
+    s = sun(place.observer, date=day, tzinfo=ZoneInfo("Europe/Stockholm"))
+    #place.observer: the position (latitude, longitude) stored in place
+    #sun() returns a dictionary with the keys 'dawn', 'sunrise', 'noon', 'sunset', 'dusk'
+    return s["sunrise"], s["sunset"] #the values stored under these two keys
+
+
+
+def plot_nights(interval_times, interval_totals):
+    """
+    Hourly plot: draws a grey bar behind every hour that is at night.
+
+    An hour counts as night if its middle (start + 30 minutes) is before
+    sunrise or after sunset on that day.
+    """
+    n = len(interval_times)
+    height = max(interval_totals) #grey bars go up to the highest blue bar
+    if height == 0: #height 0 wouldn't be visible, so we use 1 instead
+        height = 1
+    x_values = []
+    night_values = []
+    for i in range(n):
+        middle = interval_times[i] + timedelta(minutes=30) #middle of hour bin i
+        sunrise, sunset = sunrise_sunset(middle.date()) #sunrise and sunset of that day (unpacked tuple)
+        x_values.append(i) #same x-value as blue bar i
+        if middle < sunrise or middle > sunset: #night
+            night_values.append(height)
+        else: #day
+            night_values.append(0) #height 0: no grey bar, background stays white
+    #width=1 so the grey bars touch, alpha=0.3: 30% opaque, zorder=0 puts them behind the blue bars
+    plt.bar(x_values, night_values, width=1, color="grey", alpha=0.3, zorder=0, label="night")
+    plt.legend(loc=2) #legend in the upper left corner
+
+
+def plot_daylight(interval_times):
+    """
+    Day or week plot: one bar is a whole day (or week), so nights cannot be
+    shaded. Instead we plot the hours of daylight (sunrise to sunset) on the
+    first day of every interval, using the same x-values as the bars.
+    """
+    n = len(interval_times)
+    x_values = []
+    daylight_hours = []
+    for i in range(n):
+        sunrise, sunset = sunrise_sunset(interval_times[i].date()) #first day of bin i
+        x_values.append(i) #same x-value as bar i in the plot above
+        daylight_hours.append((sunset - sunrise).total_seconds()/3600)
+        #sunset - sunrise is a timedelta; in seconds, divided by 3600 -> hours
+    plt.plot(x_values, daylight_hours, "green", label="hours of daylight")
+    tick_positions, tick_labels = make_tick_labels(interval_times, "day") #"day": dates only, also for weeks
+    plt.gca().set_xticks(tick_positions, labels=tick_labels)
+    plt.gca().set(xlim=(-1, n), ylim=(0, 24)) #same x-range as the bars; a day has at most 24 hours
+    plt.xlabel("date")
+    plt.ylabel("hours of daylight")
+    plt.legend(loc=2)
+
+
+#The plots
+#hour: one plot, the grey bars show the nights.
+#day/week: two plots, the bottom one shows how the day length changes.
+if interval == "hour":
+    plt.figure(figsize=(10,5))
+    plot_intervals(interval_times, interval_totals, interval)
+    plot_nights(interval_times, interval_totals)
+else:
+    plt.figure(figsize=(12,8))
+    plt.subplot(211) #2 rows and 1 column, first spot
+    plot_intervals(interval_times, interval_totals, interval)
+    plt.subplot(212) #second spot
+    plot_daylight(interval_times)
+plt.show()
+
+
+
+
+
+
 # Task 7: equipment failure vs. time and bird activity
 day = df["local"].dt.date                                   # using local time
 missing = df.groupby(day)["filled"].mean() * 100            # % of rows filled in/day
