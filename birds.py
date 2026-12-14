@@ -1,7 +1,7 @@
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 import pandas as pd
-matplotlib.pyplot as plt
+import matplotlib.pyplot as plt
 import numpy as np
 from astral import LocationInfo
 from astral.sun import sun
@@ -24,7 +24,7 @@ local_dates = []
 for date in dates:
     local_dates.append(date.astimezone(ZoneInfo("Europe/Stockholm")))
 
-# Task 3
+# Task 3 - Lazaros and Oscar
 df = pd.DataFrame({"UTC": dates, "local": local_dates, "counts": counts,"movements":0, "truncated": False, "reset": False, "filled": False, "after_gap":False, "capped":False})
 #Removes overlaps
 def remove_overlaps(df):
