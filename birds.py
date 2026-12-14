@@ -3,6 +3,8 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import matplotlib as plt
 import numpy as np
+from astral import LocationInfo
+from astral.sun import sun
 
 # Task 1 - Ariv
 with open("bird_jan25jan16.txt", "r") as f:
