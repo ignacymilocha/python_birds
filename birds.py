@@ -234,6 +234,89 @@ interval_times, interval_totals = interval_data(
 )
 
 
+#TASK5
+def make_tick_labels(interval_times, interval):
+    """
+    Make the positions and the labels of the ticks on the x-axis.
+
+    Parameters
+    ----------
+    interval_times : list
+        Start time of every interval (output of task 4).
+    interval : str
+        "hour", "day" or "week".
+
+    Returns
+    -------
+    tick_positions : list of int
+        x-values where a tick is placed.
+    tick_labels : list of str
+        The text written at each tick.
+    """
+    n = len(interval_times)
+    tick_positions = []
+    tick_labels = []
+    if interval == "hour":
+        for i in range(n):
+            if interval_times[i].hour == 0: #midnight: only the date (month-day), as in the example plot
+                tick_positions.append(i)
+                tick_labels.append(interval_times[i].strftime("%m-%d")) #strftime: time -> text (inverse of strptime)
+            elif interval_times[i].hour % 3 == 0: #every 3rd hour: 03, 06, 09, ..., as in the example plot
+                tick_positions.append(i)
+                tick_labels.append(interval_times[i].strftime("%H")) #only the hour, no date
+    else: #day or week: only dates
+        k = n//10 + 1 #label every k-th bar, so at most 10 labels (readability)
+        #+1: for n < 10, n//10 = 0 and range() cannot have step 0
+        for i in range(0, n, k): #0, k, 2k, ... (same idea as task 1)
+            tick_positions.append(i)
+            tick_labels.append(interval_times[i].strftime("%Y-%m-%d"))
+    return tick_positions, tick_labels
+
+
+def plot_intervals(interval_times, interval_totals, interval):
+    """
+    Bar plot of the movements in every interval.
+
+    Bar number i is centred at x = i, so the x-axis counts the
+    intervals. The dates (and hours) are then written as tick labels.
+
+    Parameters
+    ----------
+    interval_times : list
+        Start time of every interval (output of task 4).
+    interval_totals : list of int
+        Number of movements in every interval (output of task 4).
+    interval : str
+        "hour", "day" or "week".
+
+    Raises
+    ------
+    ValueError
+        If the two lists do not have the same length or are empty.
+    """
+    if len(interval_times) != len(interval_totals) or len(interval_times) == 0:
+        raise ValueError ("interval_times and interval_totals must have the same, nonzero length")
+    else:
+        n = len(interval_totals)
+        x_values = []
+        for i in range(n): #x-values 0,1,...,n-1, one for every interval
+            x_values.append(i)
+
+        plt.bar(x_values, interval_totals, label=f"movements per {interval}")
+        #draws the bars: bar i at x = i with height interval_totals[i]; label is the legend text
+
+        tick_positions, tick_labels = make_tick_labels(interval_times, interval)
+        #where the ticks go and what text they show (unpacks the two returned lists)
+        if interval == "hour":
+            plt.gca().set_xticks(tick_positions, labels=tick_labels, rotation=90) #vertical labels so they don't overlap
+        else:
+            plt.gca().set_xticks(tick_positions, labels=tick_labels)
+        plt.gca().set(xlim=(-1, n)) #"zooms in" on the bars: x from -1 to n, small margin on both sides
+        plt.ylabel(f"In/out movements per {interval}")
+        plt.title("Nesting box activities, Södra Sandby, Garage")
+
+
+
 #TASK6
 #Approximate position of the nesting box: Södra Sandby, latitude 55.72, longitude 13.35
 place = LocationInfo("Södra Sandby", "Sweden", "Europe/Stockholm", 55.72, 13.35)
