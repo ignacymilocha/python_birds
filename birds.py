@@ -1,7 +1,7 @@
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 import pandas as pd
-import matplotlib as plt
+matplotlib.pyplot as plt
 import numpy as np
 from astral import LocationInfo
 from astral.sun import sun
