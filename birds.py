@@ -215,34 +215,38 @@ interval_times, interval_totals = interval_data(
 
 
 # Task 7 - Ariv
-import numpy as np
-import matplotlib.pyplot as plt
+import matplotlib.pyplot as pyplot
 
 bird = df.set_index("UTC")
-movements = bird["counts"].diff()
-movements = movements.where((movements >= 0) & (movements <= 8))
+movements = bird["movements"].where(~bird["filled"] & ~bird["after_gap"])
 
-hourly = movements.resample("h").sum(min_count=1)
+# Estimate hourly activity
+hourly = movements.resample("h").mean() * 30
 hourly = hourly.where(movements.resample("h").count() >= 20)
 
 # Activity heatmap
 local = hourly.tz_convert("Europe/Stockholm")
-
 heatmap = local.groupby([local.index.hour, local.index.date]).mean().unstack()
 
-plt.figure(figsize=(12, 5))
-plt.imshow(heatmap, aspect="auto", origin="lower", cmap="inferno")
-plt.colorbar(label="Movements per hour")
-plt.xlabel("Day")
-plt.ylabel("Hour")
-plt.title("Bird activity throughout the year")
-plt.show()
+pyplot.figure(figsize=(12, 5))
+pyplot.imshow(heatmap, aspect="auto", origin="lower", cmap="inferno", interpolation="nearest")
+pyplot.colorbar(label="Estimated movements per hour")
+
+days = pd.to_datetime(heatmap.columns)
+months = np.where(days.day == 1)[0]
+
+pyplot.xticks(months, days[months].strftime("%b"))
+pyplot.yticks(range(0, 24, 3))
+pyplot.xlabel("Month")
+pyplot.ylabel("Hour")
+pyplot.title("Bird activity throughout the year")
+pyplot.show()
 
 # Fourier analysis
 spectra = []
 
 for i in range(0, len(hourly) - 167, 168):
-    week = hourly.iloc[i:i+168].interpolate(limit=2)
+    week = hourly.iloc[i:i+168].interpolate(limit=2, limit_area="inside")
 
     if week.isna().any():
         continue
@@ -254,12 +258,13 @@ for i in range(0, len(hourly) - 167, 168):
 frequencies = np.fft.rfftfreq(168, d=1/24)
 
 if spectra:
-    plt.plot(frequencies, np.mean(spectra, axis=0))
-    plt.xlim(0, 6)
-    plt.xlabel("Frequency (cycles per day)")
-    plt.ylabel("Spectral power")
-    plt.title("Fourier analysis of bird activity")
-    plt.grid()
-    plt.show()
+    pyplot.figure()
+    pyplot.plot(frequencies, np.mean(spectra, axis=0))
+    pyplot.xlim(0, 6)
+    pyplot.xlabel("Frequency (cycles per day)")
+    pyplot.ylabel("Spectral power")
+    pyplot.title("Fourier analysis of bird activity")
+    pyplot.grid()
+    pyplot.show()
 else:
     print("Insufficient valid data")
