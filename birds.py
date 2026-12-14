@@ -230,3 +230,33 @@ interval_times, interval_totals = interval_data(
     end_date,
     interval=interval,
 )
+
+
+# Task 7: equipment failure vs. time and bird activity
+day = df["local"].dt.date                                   # using local time
+missing = df.groupby(day)["filled"].mean() * 100            # % of rows filled in/day
+
+real = df[~df["filled"] & ~df["after_gap"]]                 # skip filled and after-gap rows
+activity = (real.groupby(real["local"].dt.date)             # group normal rows by date
+            ["movements"].mean() * 30)                      # avg per reading x 30 = per hour
+
+daily = pd.DataFrame({"missing": missing,                   # one row per day
+                      "activity": activity}).dropna()       # drop days lacking a value
+daily.index = pd.to_datetime(daily.index)                   # make dates formattable
+
+monthly = daily.groupby(                                    # group the days
+    daily.index.strftime("%Y-%m")).mean()                   # by month and average them
+
+axes = monthly.plot(kind="bar",                             # bar charts
+                    subplots=True,                          # one panel per column
+                    legend=False,                           # titles replace the legend
+                    title=["Missing readings (%)",          # top panel title
+                           "Bird movements per hour"])      # bottom panel title
+axes[-1].set_xlabel("")                                     # remove the "local" label
+axes[0].figure.savefig("task7.png",                         # save the whole figure
+                       bbox_inches="tight")                 # don't cut off labels
+
+correlation = daily["missing"].rank().corr(                 # rank the missing values
+    daily["activity"].rank())                               # compare with ranked activity
+print("Correlation between missing readings and activity:",
+      round(correlation, 2))                                # show with 2 decimals
