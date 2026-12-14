@@ -40,12 +40,20 @@ def remove_overlaps(df):
     df.drop(index=df.index[~keep], inplace=True)
     df.sort_values(by="UTC", inplace=True)
     df.reset_index(drop=True, inplace=True)
+    
+    #check that time only moves forward and no timestamps appear twice
+    assert df["UTC"].is_monotonic_increasing
+    assert not df["UTC"].duplicated().any()
+    #failure of either means overlapping or repeated data is still there and therefore comparisons between neighboring rows are invalid
 
 #This one handles truncated values and resets
+
 def count_error(df):
     '''
     Checks for truncated values and resets, then fixes accordingly.
     '''
+    before = df["counts"].copy() #save copy of the count before it is processed
+
     for n in range(1,len(df)-1):
         if n != 0 and df.loc[n, "counts"] < df.loc[n-1, "counts"]:
             if df.loc[n+1, "counts"] >= df.loc[n-1, "counts"]: 
@@ -57,12 +65,19 @@ def count_error(df):
                 df.loc[n,"reset"]=True
                 last_good = df.loc[n-1, "counts"]
                 df.loc[n:, "counts"] += last_good - df.loc[n, "counts"]
+   #check that each count is at least equal to the previous one
+    assert (df["counts"].diff().dropna() >= 0).all()
+   #failure means a truncation or reset was left unfixed
+   #check that every row marked as reset previously had a value of 0
+    assert (before[df["reset"]] == 0).all()
+   #failure means a truncation might have been treated as a reset inflating all subsequent counts 
 
 #This one looks for gaps in the time
 def missing_readings(df):
     '''
     Checks for gaps in the UTC time, then fills if the gap is larger than 3 minutes with 2 minute segments, copying over the values from the previous "good" value.
     '''
+    rows_before = len(df) #save number of rows before the filling begins
     new_rows = []
     
     for n in range(1,len(df)):
@@ -77,7 +92,14 @@ def missing_readings(df):
     newdf = pd.DataFrame(new_rows)
     df = pd.concat([df,newdf], ignore_index=True)
     df = df.sort_values("UTC").reset_index(drop=True)
+    #check that the number of readings marked for filling is the same as the number of readings filled 
+    assert (~df["filled"]).sum() == rows_before
+    #failure means real data was removed/duplicated/not marked as new while being filled
+    #check that the longest time between two readings is no more than 3 minutes
+    assert df["UTC"].diff().max() <= pd.Timedelta(seconds=180)
+    #failure means that we left at least one gap unfilled
     return df
+
     
 def movement_limit(df):
     '''
@@ -91,6 +113,12 @@ def movement_limit(df):
     df["capped"] = fat_movement
     df["counts"] = (df["counts"] - excess.cumsum()).astype(int)
     df["movements"] = (movement-excess).astype(int)
+    #check that all filled rows have 0 movements
+    assert (df.loc[df["filled"], "movements"] == 0).all()
+    #failure means the made-up readings erroneously added bird activity
+    #check that no reading has more than 8 movements ignoring the first reading after marked gaps
+    assert df.loc[~df["after_gap"], "movements"].max() <= 8
+    #failure means the limit of 4 movements /min wasn't correctly applied in all readings
 
 #Running the reprocessing stuff and printing stats
 remove_overlaps(df)
@@ -101,113 +129,4 @@ print(df["truncated"].value_counts())
 print(df["reset"].value_counts())
 print(df["filled"].value_counts())
 print(df["capped"].value_counts())
-    '''SUDOCODE:
-    if currentcount-previouscount>8:
-        currentcount-previouscount=8
-    '''
-#Loop for preprocessing stuff
-for n in range(len(df)):
-    count_error(n)
-    missing_readings(n)
-    movement_limit(n)
 
-# task 4 - Ignacy
-def user_prompt(default_start_date="2015-01-25", default_end_date=None, default_num_days=3, default_interval="hour"):
-    possible_intervals = ("hour", "hours", "day", "days", "week", "weeks", "month", "months")
-
-    typed_date = input(f"Enter start date (YYYY-MM-DD) [default: {default_start_date}]: ").strip() # ask for start date
-    start_date = datetime.strptime(typed_date or default_start_date, "%Y-%m-%d").date() # turn start date into a timestamp
-
-    length = input(f"For how long? (YYYY-MM-DD or # days/weeks/months) [default: {default_num_days} days]: ").strip()
-
-    if not length:
-        end_date = start_date + timedelta(days=default_num_days)
-    elif "-" in length:
-        end_date = datetime.strptime(length, "%Y-%m-%d").date()
-        if (end_date - start_date).days < 1:
-            raise ValueError("End date must be after start date.")
-    else:
-        length_parts = length.split()
-        
-        value = int(length_parts[0]) if length_parts[0].isdigit() else 1 # of days/weeks/months
-        
-        if len(length_parts) > 1: # some fancy stuff no one asked for
-            unit = length_parts[1].lower()
-        elif length_parts[0].lower() in ("day", "week", "month"):
-            unit = length_parts[0].lower()
-        else:
-            unit = "days"  
-
-        match unit:
-            case "day" | "days" | "d":
-                end_date = start_date + pd.DateOffset(days=value)
-            case "week" | "weeks" | "w":
-                end_date = start_date + pd.DateOffset(weeks=value)
-            case "month" | "months" | "m":
-                end_date = start_date + pd.DateOffset(months=value)
-            case _:
-                raise ValueError("Invalid time unit. Use 'days', 'weeks', or 'months'.")
-        end_date = end_date.date()  # convert back to date object
-        if (end_date - start_date).days < 1:
-            raise ValueError("End date must be after start date.")
-
-    interval = input(f"Enter interval (hour/day/week/month) [default: {default_interval}]: ").strip().lower() or default_interval
-    if interval not in possible_intervals:
-        raise ValueError(f"Interval must be one of {possible_intervals}.")
-
-    return start_date, end_date, interval
-
-def interval_data(df, start_date, end_date, interval):
-    timezone = df["local"].dt.tz
-
-    match interval:
-        case "hour" | "hours" | "h":
-            step = pd.DateOffset(hours=1)
-        case "day" | "days" | "d":
-            step = pd.DateOffset(days=1)
-        case "week" | "weeks" | "w":
-            step = pd.DateOffset(weeks=1)
-        case "month" | "months" | "m":
-            step = pd.DateOffset(months=1) 
-        case _:
-            raise ValueError("Interval must be 'hour', 'day', 'week', or 'month'")
-
-    window_start = pd.Timestamp(start_date, tz=timezone).normalize()  # start at midnight
-    window_end = pd.Timestamp(end_date, tz=timezone).normalize()  # end at midnight
-
-    # Assuming df is already sorted by time
-    df["step_counts"] = df["counts"].diff().fillna(0).clip(lower=0)  # calculate step counts
-
-    # trim the dataframe to only include rows we need
-    in_window = df[(df["local"] >= window_start) & (df["local"] < window_end)]
-
-    interval_times = []
-    interval_totals = []
-
-    interval_start = window_start
-    next_interval = interval_start + step
-    
-    while next_interval <= window_end:
-        interval_end = min(next_interval, window_end) # so that it doesnt overshoot (not really relevant here bc im "rounding down" the window end)
-
-        part_of_bin = (in_window["local"] >= interval_start) & (in_window["local"] < interval_end)
-        total = int(in_window.loc[part_of_bin, "step_counts"].sum())
-
-        interval_times.append(interval_start)
-        interval_totals.append(total)
-        
-        interval_start = next_interval
-        next_interval += step
-
-    return interval_times, interval_totals
-
-# ask user for info
-start_date, end_date, interval = user_prompt()
-
-# set interval times and sums
-interval_times, interval_totals = interval_data(
-    df,
-    start_date,
-    end_date,
-    interval=interval,
-)
