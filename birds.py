@@ -260,3 +260,60 @@ correlation = daily["missing"].rank().corr(                 # rank the missing v
     daily["activity"].rank())                               # compare with ranked activity
 print("Correlation between missing readings and activity:",
       round(correlation, 2))                                # show with 2 decimals
+
+
+
+# Task 7 - Ariv (Seasonal and Periodic Activity Analysis)
+import matplotlib.pyplot as pyplot
+
+bird = df.set_index("UTC")
+movements = bird["movements"].where(~bird["filled"] & ~bird["after_gap"])
+
+# Estimate hourly activity
+hourly = movements.resample("h").mean() * 30
+hourly = hourly.where(movements.resample("h").count() >= 20)
+
+# Activity heatmap
+local = hourly.tz_convert("Europe/Stockholm")
+heatmap = local.groupby([local.index.hour, local.index.date]).mean().unstack()
+
+pyplot.figure(figsize=(12, 5))
+pyplot.imshow(heatmap, aspect="auto", origin="lower", cmap="inferno", interpolation="nearest")
+pyplot.colorbar(label="Estimated movements per hour")
+
+days = pd.to_datetime(heatmap.columns)
+months = np.where(days.day == 1)[0]
+
+pyplot.xticks(months, days[months].strftime("%b"))
+pyplot.yticks(range(0, 24, 3))
+pyplot.xlabel("Month")
+pyplot.ylabel("Hour")
+pyplot.title("Bird activity throughout the year")
+pyplot.show()
+
+# Fourier analysis
+spectra = []
+
+for i in range(0, len(hourly) - 167, 168):
+    week = hourly.iloc[i:i+168].interpolate(limit=2, limit_area="inside")
+
+    if week.isna().any():
+        continue
+
+    values = week.to_numpy() - week.mean()
+    fft = np.fft.rfft(values * np.hanning(168))
+    spectra.append(np.abs(fft)**2)
+
+frequencies = np.fft.rfftfreq(168, d=1/24)
+
+if spectra:
+    pyplot.figure()
+    pyplot.plot(frequencies, np.mean(spectra, axis=0))
+    pyplot.xlim(0, 6)
+    pyplot.xlabel("Frequency (cycles per day)")
+    pyplot.ylabel("Spectral power")
+    pyplot.title("Fourier analysis of bird activity")
+    pyplot.grid()
+    pyplot.show()
+else:
+    print("Insufficient valid data")
